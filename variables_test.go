@@ -2,6 +2,7 @@ package graphql_test
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
 	"testing"
 
@@ -782,6 +783,54 @@ func TestVariables_ReportsAllMissingRequiredVariables(t *testing.T) {
 	}
 	if !testutil.EqualResults(expected, result) {
 		t.Fatalf("Unexpected result, Diff: %v", testutil.Diff(expected, result))
+	}
+}
+
+func TestVariables_PreservesEarlierErrorsWhenScalarPanics(t *testing.T) {
+	scalar := graphql.NewScalar(graphql.ScalarConfig{
+		Name:         "PanickingScalar",
+		Serialize:    testComplexScalar.Serialize,
+		ParseLiteral: testComplexScalar.ParseLiteral,
+		ParseValue:   func(value interface{}) interface{} { panic(value) },
+	})
+	root := graphql.NewObject(graphql.ObjectConfig{
+		Name: "Root",
+		Fields: graphql.Fields{
+			"field": &graphql.Field{
+				Type: graphql.String,
+				Args: graphql.FieldConfigArgument{
+					"x": &graphql.ArgumentConfig{Type: graphql.NewNonNull(graphql.String)},
+					"y": &graphql.ArgumentConfig{Type: scalar},
+				},
+			},
+		},
+	})
+	schema, err := graphql.NewSchema(graphql.SchemaConfig{Query: root, Subscription: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const doc = `($x: String!, $y: PanickingScalar) { field(x: $x, y: $y) }`
+	const missing = `Variable "$x" of required type "String!" was not provided.`
+	p := graphql.Params{
+		Schema:         schema,
+		RequestString:  "query" + doc,
+		VariableValues: map[string]interface{}{"y": "invalid scalar"},
+	}
+	result := graphql.Do(p)
+	if len(result.Errors) != 2 || result.Errors[0].Message != missing || result.Errors[1].Message != "invalid scalar" {
+		t.Errorf("unexpected query errors: %v", result.Errors)
+	}
+
+	p.RequestString = "subscription" + doc
+	result = <-graphql.Subscribe(p)
+	if result == nil || !result.HasErrors() || result.Errors[0].Message != missing {
+		t.Errorf("missing earlier subscription error: %#v", result)
+	}
+
+	p.VariableValues["y"] = errors.New("invalid scalar")
+	result = <-graphql.Subscribe(p)
+	if result == nil || len(result.Errors) != 2 || result.Errors[0].Message != missing || result.Errors[1].Message != "invalid scalar" {
+		t.Errorf("unexpected subscription errors: %#v", result)
 	}
 }
 

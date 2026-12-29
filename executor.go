@@ -61,8 +61,11 @@ type executionContext struct {
 	plan *Plan
 }
 
-func buildExecutionContext(p buildExecutionCtxParams) (*executionContext, []error) {
-	eCtx := &executionContext{}
+func buildExecutionContext(p buildExecutionCtxParams) *executionContext {
+	fail := func(err error) *executionContext {
+		p.Result.Errors = gqlerrors.FormatErrors(err)
+		return nil
+	}
 	var operation *ast.OperationDefinition
 	fragments := map[string]ast.Definition{}
 
@@ -70,7 +73,7 @@ func buildExecutionContext(p buildExecutionCtxParams) (*executionContext, []erro
 		switch definition := definition.(type) {
 		case *ast.OperationDefinition:
 			if (p.OperationName == "") && operation != nil {
-				return nil, []error{errors.New("Must provide operation name if query contains multiple operations.")}
+				return fail(errors.New("Must provide operation name if query contains multiple operations."))
 			}
 			if p.OperationName == "" || definition.GetName() != nil && definition.GetName().Value == p.OperationName {
 				operation = definition
@@ -82,29 +85,30 @@ func buildExecutionContext(p buildExecutionCtxParams) (*executionContext, []erro
 			}
 			fragments[key] = definition
 		default:
-			return nil, []error{fmt.Errorf("GraphQL cannot execute a request containing a %v", definition.GetKind())}
+			return fail(fmt.Errorf("GraphQL cannot execute a request containing a %v", definition.GetKind()))
 		}
 	}
 
 	if operation == nil {
 		if p.OperationName != "" {
-			return nil, []error{fmt.Errorf(`Unknown operation named "%v".`, p.OperationName)}
+			return fail(fmt.Errorf(`Unknown operation named "%v".`, p.OperationName))
 		}
-		return nil, []error{fmt.Errorf(`Must provide an operation.`)}
+		return fail(errors.New("Must provide an operation."))
 	}
 
-	variableValues, errs := getVariableValues(p.Schema, operation.GetVariableDefinitions(), p.Args)
-	if len(errs) > 0 {
-		return nil, errs
+	variableValues := getVariableValues(p.Schema, operation.GetVariableDefinitions(), p.Args, p.Result)
+	if p.Result.HasErrors() {
+		return nil
 	}
 
+	eCtx := &executionContext{}
 	eCtx.Schema = p.Schema
 	eCtx.Fragments = fragments
 	eCtx.Root = p.Root
 	eCtx.Operation = operation
 	eCtx.VariableValues = variableValues
 	eCtx.Context = p.Context
-	return eCtx, nil
+	return eCtx
 }
 
 // Extracts the root type of the operation from the schema.

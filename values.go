@@ -15,26 +15,26 @@ import (
 )
 
 // Prepares an object map of variableValues of the correct type based on the
-// provided variable definitions and arbitrary input. Report coercion errors
-// in variable definition order.
+// provided variable definitions and arbitrary input. Record errors as they
+// occur so recovery can retain them if a later scalar panics.
 func getVariableValues(
 	schema Schema,
 	definitionASTs []*ast.VariableDefinition,
-	inputs map[string]interface{}) (map[string]interface{}, []error) {
+	inputs map[string]interface{},
+	result *Result) map[string]interface{} {
 	values := map[string]interface{}{}
-	var errs []error
 	for _, defAST := range definitionASTs {
 		if defAST == nil || defAST.Variable == nil || defAST.Variable.Name == nil {
 			continue
 		}
 		varName := defAST.Variable.Name.Value
 		if varValue, err := getVariableValue(schema, defAST, inputs[varName]); err != nil {
-			errs = append(errs, err)
+			result.Errors = append(result.Errors, gqlerrors.FormatError(err))
 		} else {
 			values[varName] = varValue
 		}
 	}
-	return values, errs
+	return values
 }
 
 // Prepares an object map of argument values given a list of argument
