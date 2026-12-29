@@ -104,7 +104,7 @@ func ExecuteSubscription(p ExecuteParams) chan *Result {
 			return
 		}()
 
-		exeContext, err := buildExecutionContext(buildExecutionCtxParams{
+		exeContext, errs := buildExecutionContext(buildExecutionCtxParams{
 			Schema:        p.Schema,
 			Root:          p.Root,
 			AST:           p.AST,
@@ -113,9 +113,9 @@ func ExecuteSubscription(p ExecuteParams) chan *Result {
 			Context:       p.Context,
 		})
 
-		if err != nil {
+		if len(errs) > 0 {
 			resultChannel <- &Result{
-				Errors: gqlerrors.FormatErrors(err),
+				Errors: gqlerrors.FormatErrors(errs...),
 			}
 
 			return

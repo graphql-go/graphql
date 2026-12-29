@@ -61,7 +61,7 @@ type executionContext struct {
 	plan *Plan
 }
 
-func buildExecutionContext(p buildExecutionCtxParams) (*executionContext, error) {
+func buildExecutionContext(p buildExecutionCtxParams) (*executionContext, []error) {
 	eCtx := &executionContext{}
 	var operation *ast.OperationDefinition
 	fragments := map[string]ast.Definition{}
@@ -70,7 +70,7 @@ func buildExecutionContext(p buildExecutionCtxParams) (*executionContext, error)
 		switch definition := definition.(type) {
 		case *ast.OperationDefinition:
 			if (p.OperationName == "") && operation != nil {
-				return nil, errors.New("Must provide operation name if query contains multiple operations.")
+				return nil, []error{errors.New("Must provide operation name if query contains multiple operations.")}
 			}
 			if p.OperationName == "" || definition.GetName() != nil && definition.GetName().Value == p.OperationName {
 				operation = definition
@@ -82,20 +82,20 @@ func buildExecutionContext(p buildExecutionCtxParams) (*executionContext, error)
 			}
 			fragments[key] = definition
 		default:
-			return nil, fmt.Errorf("GraphQL cannot execute a request containing a %v", definition.GetKind())
+			return nil, []error{fmt.Errorf("GraphQL cannot execute a request containing a %v", definition.GetKind())}
 		}
 	}
 
 	if operation == nil {
 		if p.OperationName != "" {
-			return nil, fmt.Errorf(`Unknown operation named "%v".`, p.OperationName)
+			return nil, []error{fmt.Errorf(`Unknown operation named "%v".`, p.OperationName)}
 		}
-		return nil, fmt.Errorf(`Must provide an operation.`)
+		return nil, []error{fmt.Errorf(`Must provide an operation.`)}
 	}
 
-	variableValues, err := getVariableValues(p.Schema, operation.GetVariableDefinitions(), p.Args)
-	if err != nil {
-		return nil, err
+	variableValues, errs := getVariableValues(p.Schema, operation.GetVariableDefinitions(), p.Args)
+	if len(errs) > 0 {
+		return nil, errs
 	}
 
 	eCtx.Schema = p.Schema

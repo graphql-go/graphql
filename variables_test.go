@@ -759,6 +759,32 @@ func TestVariables_NullableScalars_AllowsNullableInputsToBeSetToAValueDirectly(t
 	}
 }
 
+func TestVariables_ReportsAllMissingRequiredVariables(t *testing.T) {
+	doc := `query(
+  $second: String!
+  $first: String!
+) {
+  a: fieldWithNonNullableStringInput(input: $first)
+  b: fieldWithNonNullableStringInput(input: $second)
+}`
+	result := graphql.Do(graphql.Params{Schema: variablesTestSchema, RequestString: doc})
+	expected := &graphql.Result{
+		Errors: []gqlerrors.FormattedError{
+			{
+				Message:   `Variable "$second" of required type "String!" was not provided.`,
+				Locations: []location.SourceLocation{{Line: 2, Column: 3}},
+			},
+			{
+				Message:   `Variable "$first" of required type "String!" was not provided.`,
+				Locations: []location.SourceLocation{{Line: 3, Column: 3}},
+			},
+		},
+	}
+	if !testutil.EqualResults(expected, result) {
+		t.Fatalf("Unexpected result, Diff: %v", testutil.Diff(expected, result))
+	}
+}
+
 func TestVariables_NonNullableScalars_DoesNotAllowNonNullableInputsToBeOmittedInAVariable(t *testing.T) {
 
 	doc := `

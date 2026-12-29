@@ -70,6 +70,28 @@ func TestSchemaSubscribe(t *testing.T) {
 			},
 		},
 		{
+			Name: "report all missing required variables",
+			Schema: makeSubscriptionSchema(t, graphql.ObjectConfig{
+				Name: "Subscription",
+				Fields: graphql.Fields{
+					"updates": &graphql.Field{
+						Type: graphql.String,
+						Args: graphql.FieldConfigArgument{
+							"from": &graphql.ArgumentConfig{Type: graphql.NewNonNull(graphql.String)},
+							"to":   &graphql.ArgumentConfig{Type: graphql.NewNonNull(graphql.String)},
+						},
+					},
+				},
+			}),
+			Query: `subscription($from: String!, $to: String!) { updates(from: $from, to: $to) }`,
+			ExpectedResults: []testutil.TestResponse{
+				{Errors: []string{
+					`Variable "$from" of required type "String!" was not provided.`,
+					`Variable "$to" of required type "String!" was not provided.`,
+				}},
+			},
+		},
+		{
 			Name: "receive query validation error",
 			Schema: makeSubscriptionSchema(t, graphql.ObjectConfig{
 				Name: "Subscription",

@@ -64,12 +64,12 @@ func TestBuildExecutionContext_MultipleOperationsNoName(t *testing.T) {
 			}),
 		},
 	})
-	_, err := buildExecutionContext(buildExecutionCtxParams{
+	_, errs := buildExecutionContext(buildExecutionCtxParams{
 		Schema: s,
 		AST:    doc,
 	})
-	if err == nil || err.Error() != "Must provide operation name if query contains multiple operations." {
-		t.Fatalf("unexpected error: %v", err)
+	if len(errs) != 1 || errs[0].Error() != "Must provide operation name if query contains multiple operations." {
+		t.Fatalf("unexpected errors: %v", errs)
 	}
 }
 
@@ -90,12 +90,12 @@ func TestBuildExecutionContext_NoOperation(t *testing.T) {
 			}),
 		},
 	})
-	_, err := buildExecutionContext(buildExecutionCtxParams{
+	_, errs := buildExecutionContext(buildExecutionCtxParams{
 		Schema: s,
 		AST:    doc,
 	})
-	if err == nil || err.Error() != "Must provide an operation." {
-		t.Fatalf("unexpected error: %v", err)
+	if len(errs) != 1 || errs[0].Error() != "Must provide an operation." {
+		t.Fatalf("unexpected errors: %v", errs)
 	}
 }
 
@@ -125,13 +125,13 @@ func TestBuildExecutionContext_VariableCoercionError(t *testing.T) {
 			}),
 		},
 	})
-	_, err := buildExecutionContext(buildExecutionCtxParams{
+	_, errs := buildExecutionContext(buildExecutionCtxParams{
 		Schema: s,
 		AST:    doc,
 		Args:   map[string]interface{}{},
 	})
-	if err == nil {
-		t.Fatal("expected variable coercion error, got nil")
+	if len(errs) != 1 {
+		t.Fatalf("expected one variable coercion error, got %v", errs)
 	}
 }
 
