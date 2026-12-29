@@ -94,12 +94,17 @@ func ExecuteSubscription(p ExecuteParams) chan *Result {
 		out := &Result{}
 		defer func() {
 			if err := recover(); err != nil {
-				if e, ok := err.(error); ok {
-					out.Errors = append(out.Errors, gqlerrors.FormatError(e))
+				e, ok := err.(error)
+				if !ok {
+					// Match ExecutePlan for panics reached after a variable error.
+					// Leave other non-error panics unchanged.
+					if !out.HasErrors() {
+						return
+					}
+					e = fmt.Errorf("%v", err)
 				}
-				if out.HasErrors() {
-					resultChannel <- out
-				}
+				out.Errors = append(out.Errors, gqlerrors.FormatError(e))
+				resultChannel <- out
 			}
 		}()
 

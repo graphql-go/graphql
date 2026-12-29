@@ -816,22 +816,18 @@ func TestVariables_PreservesEarlierErrorsWhenScalarPanics(t *testing.T) {
 		RequestString:  "query" + doc,
 		VariableValues: map[string]interface{}{"y": "invalid scalar"},
 	}
-	result := graphql.Do(p)
-	if len(result.Errors) != 2 || result.Errors[0].Message != missing || result.Errors[1].Message != "invalid scalar" {
-		t.Errorf("unexpected query errors: %v", result.Errors)
+	check := func(operation string, result *graphql.Result) {
+		t.Helper()
+		if result == nil || len(result.Errors) != 2 || result.Errors[0].Message != missing || result.Errors[1].Message != "invalid scalar" {
+			t.Errorf("unexpected %s result: %#v", operation, result)
+		}
 	}
+	check("query", graphql.Do(p))
 
 	p.RequestString = "subscription" + doc
-	result = <-graphql.Subscribe(p)
-	if result == nil || !result.HasErrors() || result.Errors[0].Message != missing {
-		t.Errorf("missing earlier subscription error: %#v", result)
-	}
-
+	check("subscription with string panic", <-graphql.Subscribe(p))
 	p.VariableValues["y"] = errors.New("invalid scalar")
-	result = <-graphql.Subscribe(p)
-	if result == nil || len(result.Errors) != 2 || result.Errors[0].Message != missing || result.Errors[1].Message != "invalid scalar" {
-		t.Errorf("unexpected subscription errors: %#v", result)
-	}
+	check("subscription with error panic", <-graphql.Subscribe(p))
 }
 
 func TestVariables_NonNullableScalars_DoesNotAllowNonNullableInputsToBeOmittedInAVariable(t *testing.T) {
