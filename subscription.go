@@ -91,33 +91,30 @@ func ExecuteSubscription(p ExecuteParams) chan *Result {
 	var resultChannel = make(chan *Result)
 	go func() {
 		defer close(resultChannel)
+		out := &Result{}
 		defer func() {
 			if err := recover(); err != nil {
 				e, ok := err.(error)
 				if !ok {
-					return
+					e = fmt.Errorf("%v", err)
 				}
-				resultChannel <- &Result{
-					Errors: gqlerrors.FormatErrors(e),
-				}
+				out.Errors = append(out.Errors, gqlerrors.FormatError(e))
+				resultChannel <- out
 			}
-			return
 		}()
 
-		exeContext, err := buildExecutionContext(buildExecutionCtxParams{
+		exeContext := buildExecutionContext(buildExecutionCtxParams{
 			Schema:        p.Schema,
 			Root:          p.Root,
 			AST:           p.AST,
 			OperationName: p.OperationName,
 			Args:          p.Args,
+			Result:        out,
 			Context:       p.Context,
 		})
 
-		if err != nil {
-			resultChannel <- &Result{
-				Errors: gqlerrors.FormatErrors(err),
-			}
-
+		if out.HasErrors() {
+			resultChannel <- out
 			return
 		}
 

@@ -2,6 +2,7 @@ package graphql_test
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
 	"testing"
 
@@ -756,6 +757,85 @@ func TestVariables_NullableScalars_AllowsNullableInputsToBeSetToAValueDirectly(t
 	}
 	if !reflect.DeepEqual(expected, result) {
 		t.Fatalf("Unexpected result, Diff: %v", testutil.Diff(expected, result))
+	}
+}
+
+func TestVariables_ReportsAllMissingRequiredVariables(t *testing.T) {
+	doc := `query(
+  $second: String!
+  $first: String!
+) {
+  a: fieldWithNonNullableStringInput(input: $first)
+  b: fieldWithNonNullableStringInput(input: $second)
+}`
+	result := graphql.Do(graphql.Params{Schema: variablesTestSchema, RequestString: doc})
+	expected := &graphql.Result{
+		Errors: []gqlerrors.FormattedError{
+			{
+				Message:   `Variable "$second" of required type "String!" was not provided.`,
+				Locations: []location.SourceLocation{{Line: 2, Column: 3}},
+			},
+			{
+				Message:   `Variable "$first" of required type "String!" was not provided.`,
+				Locations: []location.SourceLocation{{Line: 3, Column: 3}},
+			},
+		},
+	}
+	if !testutil.EqualResults(expected, result) {
+		t.Fatalf("Unexpected result, Diff: %v", testutil.Diff(expected, result))
+	}
+}
+
+func TestVariables_PreservesEarlierErrorsWhenScalarPanics(t *testing.T) {
+	scalar := graphql.NewScalar(graphql.ScalarConfig{
+		Name:         "PanickingScalar",
+		Serialize:    testComplexScalar.Serialize,
+		ParseLiteral: testComplexScalar.ParseLiteral,
+		ParseValue:   func(value interface{}) interface{} { panic(value) },
+	})
+	root := graphql.NewObject(graphql.ObjectConfig{
+		Name: "Root",
+		Fields: graphql.Fields{
+			"field": &graphql.Field{
+				Type: graphql.String,
+				Args: graphql.FieldConfigArgument{
+					"x": &graphql.ArgumentConfig{Type: graphql.NewNonNull(graphql.String)},
+					"y": &graphql.ArgumentConfig{Type: scalar},
+				},
+			},
+		},
+	})
+	schema, err := graphql.NewSchema(graphql.SchemaConfig{Query: root, Subscription: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const doc = `($x: String!, $y: PanickingScalar) { field(x: $x, y: $y) }`
+	const missing = `Variable "$x" of required type "String!" was not provided.`
+	p := graphql.Params{
+		Schema:         schema,
+		RequestString:  "query" + doc,
+		VariableValues: map[string]interface{}{"y": "invalid scalar"},
+	}
+	check := func(operation string, result *graphql.Result) {
+		t.Helper()
+		if result == nil || len(result.Errors) != 2 || result.Errors[0].Message != missing || result.Errors[1].Message != "invalid scalar" {
+			t.Errorf("unexpected %s result: %#v", operation, result)
+		}
+	}
+	check("query", graphql.Do(p))
+
+	p.RequestString = "subscription" + doc
+	check("subscription with string panic", <-graphql.Subscribe(p))
+	p.VariableValues["y"] = errors.New("invalid scalar")
+	check("subscription with error panic", <-graphql.Subscribe(p))
+
+	p.VariableValues = map[string]interface{}{"x": "valid", "y": "invalid scalar"}
+	results := graphql.Subscribe(p)
+	if result := <-results; result == nil || len(result.Errors) != 1 || result.Errors[0].Message != "invalid scalar" {
+		t.Errorf("unexpected result for a scalar panic alone: %#v", result)
+	}
+	if _, ok := <-results; ok {
+		t.Error("expected the subscription to close after the error")
 	}
 }
 

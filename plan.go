@@ -606,9 +606,8 @@ func ExecutePlan(plan *Plan, p ExecuteParams) (result *Result) {
 		// ignored to avoid silent drift if the caller passes a rebuilt
 		// schema with the same shape but different *Object pointers.
 		execSchema := *plan.schema
-		variableValues, err := getVariableValues(execSchema, plan.operation.GetVariableDefinitions(), p.Args)
-		if err != nil {
-			out.Errors = append(out.Errors, gqlerrors.FormatError(err))
+		variableValues := getVariableValues(execSchema, plan.operation.GetVariableDefinitions(), p.Args, out)
+		if out.HasErrors() {
 			return
 		}
 

@@ -15,12 +15,13 @@ import (
 )
 
 // Prepares an object map of variableValues of the correct type based on the
-// provided variable definitions and arbitrary input. If the input cannot be
-// parsed to match the variable definitions, a GraphQLError will be returned.
+// provided variable definitions and arbitrary input. Record errors as they
+// occur so recovery can retain them if a later scalar panics.
 func getVariableValues(
 	schema Schema,
 	definitionASTs []*ast.VariableDefinition,
-	inputs map[string]interface{}) (map[string]interface{}, error) {
+	inputs map[string]interface{},
+	result *Result) map[string]interface{} {
 	values := map[string]interface{}{}
 	for _, defAST := range definitionASTs {
 		if defAST == nil || defAST.Variable == nil || defAST.Variable.Name == nil {
@@ -28,12 +29,12 @@ func getVariableValues(
 		}
 		varName := defAST.Variable.Name.Value
 		if varValue, err := getVariableValue(schema, defAST, inputs[varName]); err != nil {
-			return values, err
+			result.Errors = append(result.Errors, gqlerrors.FormatError(err))
 		} else {
 			values[varName] = varValue
 		}
 	}
-	return values, nil
+	return values
 }
 
 // Prepares an object map of argument values given a list of argument
