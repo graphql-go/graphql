@@ -828,6 +828,15 @@ func TestVariables_PreservesEarlierErrorsWhenScalarPanics(t *testing.T) {
 	check("subscription with string panic", <-graphql.Subscribe(p))
 	p.VariableValues["y"] = errors.New("invalid scalar")
 	check("subscription with error panic", <-graphql.Subscribe(p))
+
+	p.VariableValues = map[string]interface{}{"x": "valid", "y": "invalid scalar"}
+	results := graphql.Subscribe(p)
+	if result := <-results; result == nil || len(result.Errors) != 1 || result.Errors[0].Message != "invalid scalar" {
+		t.Errorf("unexpected result for a scalar panic alone: %#v", result)
+	}
+	if _, ok := <-results; ok {
+		t.Error("expected the subscription to close after the error")
+	}
 }
 
 func TestVariables_NonNullableScalars_DoesNotAllowNonNullableInputsToBeOmittedInAVariable(t *testing.T) {
